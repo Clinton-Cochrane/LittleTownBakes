@@ -5,7 +5,7 @@ import { ProductForm } from "./ProductForm";
 import type { AdminMenuProduct } from "@/lib/adminMenu";
 
 const categories = [{ id: "cakes", name: "Cakes", sortOrder: 10 }];
-const callbacks = { onCancel: vi.fn(), onSave: vi.fn(), onProductSaved: vi.fn(), onComplete: vi.fn() };
+const callbacks = { onCancel: vi.fn(), onCreateCategory: vi.fn(), onSave: vi.fn(), onProductSaved: vi.fn(), onComplete: vi.fn() };
 
 function render(product: AdminMenuProduct | null) {
 	return renderToStaticMarkup(createElement(ProductForm, { product, categories, ...callbacks }));
