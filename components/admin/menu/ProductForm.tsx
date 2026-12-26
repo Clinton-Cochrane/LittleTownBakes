@@ -17,18 +17,21 @@ type ProductFormProps = {
 	product: AdminMenuProduct | null;
 	categories: AdminMenuCategory[];
 	onCancel: () => void;
+	onCreateCategory: (name: string) => Promise<AdminMenuCategory>;
 	onSave: (values: ProductValues, product: AdminMenuProduct | null) => Promise<AdminMenuProduct>;
 	onProductSaved: (product: AdminMenuProduct) => void;
 	onComplete: () => void;
 };
 
 type PhotoStage = "idle" | "preparing" | "uploading" | "finalizing" | "failed";
+const NEW_CATEGORY_VALUE = "__new_category__";
 
-export function ProductForm({ product, categories, onCancel, onSave, onProductSaved, onComplete }: ProductFormProps) {
+export function ProductForm({ product, categories, onCancel, onCreateCategory, onSave, onProductSaved, onComplete }: ProductFormProps) {
 	const [name, setName] = useState(product?.name ?? "");
 	const [description, setDescription] = useState(product?.description ?? "");
 	const [price, setPrice] = useState(product ? (product.priceCents / 100).toFixed(2) : "");
-	const [categoryId, setCategoryId] = useState(product?.categoryId ?? categories[0]?.id ?? "");
+	const [categoryId, setCategoryId] = useState(product?.categoryId ?? categories[0]?.id ?? NEW_CATEGORY_VALUE);
+	const [newCategoryName, setNewCategoryName] = useState("");
 	const [maxPerOrder, setMaxPerOrder] = useState(String(product?.maxPerOrder ?? 12));
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -47,6 +50,17 @@ export function ProductForm({ product, categories, onCancel, onSave, onProductSa
 		if (!name.trim() || parsedPrice < 0 || !Number.isSafeInteger(parsedMaximum) || parsedMaximum < 1 || !categoryId) {
 			setError("Please enter a name, price, category, and whole-number order limit.");
 			return null;
+		}
+		if (categoryId === NEW_CATEGORY_VALUE) {
+			const newName = newCategoryName.trim();
+			if (!newName) {
+				setError("Enter a name for the new category.");
+				return null;
+			}
+			if (categories.some((category) => category.name.localeCompare(newName, "en", { sensitivity: "base" }) === 0)) {
+				setError("This category already exists. Choose it from the list.");
+				return null;
+			}
 		}
 		return { name: name.trim(), description: description.trim(), priceCents: parsedPrice, categoryId, maxPerOrder: parsedMaximum };
 	}
@@ -89,11 +103,16 @@ export function ProductForm({ product, categories, onCancel, onSave, onProductSa
 
 	async function submit(event: React.FormEvent) {
 		event.preventDefault();
-		const values = productValues();
+		let values = productValues();
 		if (!values) return;
 		setSaving(true);
 		setError(null);
 		try {
+			if (values.categoryId === NEW_CATEGORY_VALUE) {
+				const category = await onCreateCategory(newCategoryName.trim());
+				setCategoryId(category.id);
+				values = { ...values, categoryId: category.id };
+			}
 			if (await saveAndUpload(values)) onComplete();
 		} catch (saveError) {
 			setError(saveError instanceof Error ? saveError.message : "Product could not be saved.");
@@ -148,7 +167,8 @@ export function ProductForm({ product, categories, onCancel, onSave, onProductSa
 						<label><span className="mb-1 block text-sm font-medium">Price</span><input className="input-base" inputMode="decimal" placeholder="3.50" value={price} onChange={(event) => setPrice(event.target.value)} required disabled={saving} /></label>
 						<label><span className="mb-1 block text-sm font-medium">Max per order</span><input className="input-base" inputMode="numeric" value={maxPerOrder} onChange={(event) => setMaxPerOrder(event.target.value)} required disabled={saving} /></label>
 					</div>
-					<label><span className="mb-1 block text-sm font-medium">Category</span><select className="input-base" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} required disabled={saving}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+					<label><span className="mb-1 block text-sm font-medium">Category</span><select className="input-base" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} required disabled={saving}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}<option value={NEW_CATEGORY_VALUE}>New category…</option></select></label>
+					{categoryId === NEW_CATEGORY_VALUE && <label><span className="mb-1 block text-sm font-medium">New category name</span><input className="input-base" value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} required disabled={saving} /></label>}
 					<div className="mt-2 grid grid-cols-2 gap-3">
 						<button type="button" className="btn-secondary min-h-11" onClick={onCancel} disabled={saving}>Cancel</button>
 						<button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save Product"}</button>

@@ -72,6 +72,18 @@ export function AdminMenu() {
 		} : product));
 	}
 
+	async function createCategory(name: string): Promise<AdminMenuCategory> {
+		const response = await fetch("/api/admin/categories", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ name }),
+		});
+		if (!response.ok) throw new Error(await responseError(response, "Category could not be saved."));
+		const category = await response.json() as AdminMenuCategory;
+		setCategories((current) => current.some((existing) => existing.id === category.id) ? current : [...current, category]);
+		return category;
+	}
+
 	async function refreshProduct(productId: string) {
 		try {
 			const response = await fetch("/api/admin/products");
@@ -218,7 +230,7 @@ export function AdminMenu() {
 		<>
 			<div className="flex items-start justify-between gap-3">
 				<div><h1 className="font-display text-2xl font-semibold text-cocoa">Menu Management</h1><p className="mt-1 text-sm text-muted">Adjust stock or expand a product to manage its details.</p></div>
-				<AddProductAction categories={categories} onCreated={addCreatedProduct} />
+				<AddProductAction categories={categories} onCreateCategory={createCategory} onCreated={addCreatedProduct} />
 			</div>
 			<div className="mt-6 grid grid-cols-2 rounded-button border border-crust bg-wheat p-1" role="tablist" aria-label="Menu views">
 				<button type="button" role="tab" aria-selected={view === "current"} className={`min-h-11 rounded-lg px-3 font-semibold ${view === "current" ? "bg-cream text-cocoa shadow-soft" : "text-muted"}`} onClick={() => chooseView("current")}>Current Menu ({views.active.length})</button>
@@ -237,7 +249,7 @@ export function AdminMenu() {
 				))}
 				{(view === "current" ? views.active : views.archived).length === 0 && <p className="card-warm p-5 text-muted">{view === "current" ? "No products are on the current menu yet." : "No Past Flavors yet."}</p>}
 			</section>
-			{editing && <ProductForm key={editing.id} product={editing} categories={categories} onCancel={() => setEditing(undefined)} onSave={saveProduct} onProductSaved={updateProduct} onComplete={() => setEditing(undefined)} />}
+			{editing && <ProductForm key={editing.id} product={editing} categories={categories} onCancel={() => setEditing(undefined)} onCreateCategory={createCategory} onSave={saveProduct} onProductSaved={updateProduct} onComplete={() => setEditing(undefined)} />}
 		</>
 	);
 }

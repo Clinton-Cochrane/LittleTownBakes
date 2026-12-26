@@ -7,6 +7,7 @@ import { ProductForm, type ProductValues } from "./ProductForm";
 
 type AddProductActionProps = {
 	categories: AdminMenuCategory[];
+	onCreateCategory: (name: string) => Promise<AdminMenuCategory>;
 	onCreated: (product: AdminMenuProduct) => void;
 };
 
@@ -24,17 +25,18 @@ async function createProduct(values: ProductValues) {
 	return response.json() as Promise<AdminMenuProduct>;
 }
 
-export function AddProductAction({ categories, onCreated }: AddProductActionProps) {
+export function AddProductAction({ categories, onCreateCategory, onCreated }: AddProductActionProps) {
 	const [open, setOpen] = useState(false);
 
 	return (
 		<>
-			<button type="button" className="btn-primary shrink-0" onClick={() => setOpen(true)} disabled={categories.length === 0}>Add Product</button>
+			<button type="button" className="btn-primary shrink-0" onClick={() => setOpen(true)}>Add Product</button>
 			{open && (
 				<ProductForm
 					product={null}
 					categories={categories}
 					onCancel={() => setOpen(false)}
+					onCreateCategory={onCreateCategory}
 					onSave={(values) => createProduct(values)}
 					onProductSaved={onCreated}
 					onComplete={() => setOpen(false)}

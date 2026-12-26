@@ -132,6 +132,77 @@ describe("AdminMenu refill interaction", () => {
 		expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/admin/products" && init?.method === "POST")).toBe(true);
 	});
 
+	it("creates a category with a product and offers it in the next Add Product form", async () => {
+		const categories = [{ id: "cakes", name: "Cakes", sortOrder: 10 }];
+		const products = [product(5)];
+		const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === "/api/admin/products" && !init?.method) return jsonResponse(products);
+			if (url === "/api/admin/categories" && !init?.method) return jsonResponse(categories);
+			if (url === "/api/admin/categories" && init?.method === "POST") {
+				const { name } = JSON.parse(String(init.body));
+				const created = { id: "pies", name, sortOrder: 20 };
+				categories.push(created);
+				return jsonResponse(created, 201);
+			}
+			if (url === "/api/admin/products" && init?.method === "POST") {
+				const values = JSON.parse(String(init.body));
+				const created = product(0, { id: "apple-pie", ...values });
+				products.push(created);
+				return jsonResponse(created, 201);
+			}
+			throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const user = userEvent.setup();
+		render(<AdminMenu />);
+
+		await screen.findByRole("heading", { name: "Chocolate Cake" });
+		await user.click(screen.getByRole("button", { name: "Add Product" }));
+		await user.type(screen.getByLabelText("Name"), "Apple Pie");
+		await user.type(screen.getByLabelText("Price"), "4.50");
+		await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "New category…");
+		await user.type(screen.getByLabelText("New category name"), " Pies ");
+		await user.click(screen.getByRole("button", { name: "Save Product" }));
+
+		await screen.findByRole("heading", { name: "Apple Pie" });
+		const categoryRequest = fetchMock.mock.calls.find(([url, init]) => url === "/api/admin/categories" && init?.method === "POST");
+		const productRequest = fetchMock.mock.calls.find(([url, init]) => url === "/api/admin/products" && init?.method === "POST");
+		expect(JSON.parse(String(categoryRequest?.[1]?.body))).toEqual({ name: "Pies" });
+		expect(JSON.parse(String(productRequest?.[1]?.body))).toMatchObject({ name: "Apple Pie", categoryId: "pies" });
+		expect(fetchMock.mock.calls.indexOf(categoryRequest!)).toBeLessThan(fetchMock.mock.calls.indexOf(productRequest!));
+
+		await user.click(screen.getByRole("button", { name: "Add Product" }));
+		expect(within(screen.getByRole("combobox", { name: "Category" })).getByRole("option", { name: "Pies" })).toBeTruthy();
+	});
+
+	it("creates a category while editing an existing product", async () => {
+		const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url === "/api/admin/products" && !init?.method) return jsonResponse([product(5)]);
+			if (url === "/api/admin/categories" && !init?.method) return jsonResponse([{ id: "cakes", name: "Cakes", sortOrder: 10 }]);
+			if (url === "/api/admin/categories" && init?.method === "POST") return jsonResponse({ id: "pies", name: "Pies", sortOrder: 20 }, 201);
+			if (url === "/api/admin/products/chocolate-cake" && init?.method === "PATCH") {
+				return jsonResponse(product(5, JSON.parse(String(init.body))));
+			}
+			throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const user = userEvent.setup();
+		render(<AdminMenu />);
+
+		await screen.findByRole("heading", { name: "Chocolate Cake" });
+		await user.click(screen.getByRole("button", { name: "Show details for Chocolate Cake" }));
+		await user.click(screen.getByRole("button", { name: "Edit" }));
+		await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "New category…");
+		await user.type(screen.getByLabelText("New category name"), "Pies");
+		await user.click(screen.getByRole("button", { name: "Save Product" }));
+
+		await screen.findByRole("heading", { name: "Pies" });
+		const updateRequest = fetchMock.mock.calls.find(([url, init]) => url === "/api/admin/products/chocolate-cake" && init?.method === "PATCH");
+		expect(JSON.parse(String(updateRequest?.[1]?.body))).toMatchObject({ categoryId: "pies" });
+	});
+
 	it("submits the value present in the form when input state has not committed yet", async () => {
 		const fetchMock = mockMenuRequests(0);
 		vi.stubGlobal("fetch", fetchMock);
